@@ -12,6 +12,7 @@ install(
   PROGRAMS
     scripts/joint_states_udp_bridge.py
     scripts/calibrated_joint_slider_gui.py
+    scripts/esp32_pot_leader_udp_receiver.py
     scripts/play_recording_joint_states.py
     scripts/real_state_udp_receiver.py
   DESTINATION lib/${PROJECT_NAME}
