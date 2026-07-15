@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import nullcontext
 from copy import copy
 
@@ -80,6 +81,10 @@ class SyncInferenceEngine(InferenceEngine):
         self._task = task
         self._device = torch.device(device or "cpu")
         self._robot_type = robot_type
+        # Anchor-drift debug: when LEROBOT_ANCHOR_DEBUG is set, ``get_action`` logs the
+        # cached relative-action anchor and the predicted offset (action − anchor) each
+        # tick, flagging chunk boundaries. Off by default. See ``get_action``.
+        self._anchor_debug = os.environ.get("LEROBOT_ANCHOR_DEBUG", "") not in ("", "0", "false", "False")
 
         # Relative-action policies need the chunk anchor held while cached actions
         # are popped (see module docstring).  Introspect the preprocessor for an
@@ -212,6 +217,30 @@ class SyncInferenceEngine(InferenceEngine):
             if self._relative_step is not None:
                 self._relative_step.set_hold(False)
         action_tensor = action.squeeze(0).cpu()
+
+        # Anchor-drift debug (enable with LEROBOT_ANCHOR_DEBUG=1). For relative-action
+        # policies, log the cached anchor state and the predicted offset (action − anchor)
+        # per tick, tagging chunk-start ticks. If the anchor climbs monotonically while a
+        # joint's offset stays one-signed, the relative offsets are compounding (ungrounded
+        # drift — see module docstring).
+        if self._anchor_debug and self._relative_step is not None:
+            anchor = self._relative_step.get_cached_state()
+            if anchor is not None:
+                anchor_v = anchor.detach().cpu().float()
+                while anchor_v.ndim > 1:  # (1, S) or (1, T_obs, S) -> current frame (S,)
+                    anchor_v = anchor_v[0]
+                act_v = action_tensor.float().flatten()
+                n = min(anchor_v.numel(), act_v.numel())
+                names = (self._relative_step.action_names or list(range(n)))[:n]
+                anchor_d = {str(names[i]): round(anchor_v[i].item(), 3) for i in range(n)}
+                offset_d = {str(names[i]): round((act_v[i] - anchor_v[i]).item(), 3) for i in range(n)}
+                tag = "CHUNK-START (anchor refreshed)" if not hold_anchor else "cached (anchor held)"
+                logger.info(
+                    "[anchor-debug] %s\n  anchor(state)=%s\n  offset(action-anchor)=%s",
+                    tag,
+                    anchor_d,
+                    offset_d,
+                )
 
         # Reorder to match dataset action ordering so the caller can treat
         # the returned tensor uniformly across backends.
