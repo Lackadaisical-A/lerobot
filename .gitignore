@@ -176,3 +176,14 @@ outputs/
 *.urdf
 *.xml
 *.part
+
+# Local SO-101 setup artifacts
+recordings/
+tools/ffmpeg/
+config/wh148_leader_pot_calibration.json
+
+# Keep the local ROS2 SO-101 description assets despite the global CAD/XML ignores above.
+!ros2_so101_ws/src/so101_description/assets/*.stl
+!ros2_so101_ws/src/so101_description/assets/*.part
+!ros2_so101_ws/src/so101_description/urdf/*.urdf
+!ros2_so101_ws/src/so101_description/package.xml
